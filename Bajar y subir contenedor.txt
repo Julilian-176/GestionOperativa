@@ -1,0 +1,7 @@
+docker compose -f docker-compose.yml down
+
+docker compose -f docker-compose.yml up --build -d
+
+docker compose -f docker-compose.yml ps
+
+docker compose -f docker-compose.yml logs -f backend
