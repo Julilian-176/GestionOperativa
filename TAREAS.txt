@@ -1,14 +1,12 @@
---------- ver checklist ------ FALTA VERLO EN OPERADOR		
 
 ----------- No designar checklist ---- LISTO
 ----------- Si el checklist ya esta asifnado al usuario, No volver a hacerlo ---- LISTO
 ----------- agregar la funcion de desasignar checklist en los roles de supervisor y administrador ---- LISTO
-
 ----------- Exportar en pdf las respuestas ---- LISTO
+----------- al supervisor no le figura la lista de usuarios para asignar los checklist ------ LISTO
+----------- ver checklist ------ LISTO
 
-- al supervisor no le figura la lista de usuarios para asignar los checklist
-
-- agregue filtros por fecha/operador en Admin
+----- agregue filtros por fecha/operador en Admin  y supervisor --- PROBAR 
 
 - importar checklist desde un excel
 

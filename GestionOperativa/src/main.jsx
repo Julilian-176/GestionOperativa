@@ -170,7 +170,35 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
   const [assignOperatorId, setAssignOperatorId] = useState('');
   const [assignLoading, setAssignLoading] = useState(false);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState(null);
+  const [filterOperatorId, setFilterOperatorId] = useState('');
+  const [filterDateFrom, setFilterDateFrom] = useState('');
+  const [filterDateTo, setFilterDateTo] = useState('');
   const selectedSubmission = submissions.find((sub) => String(sub.id) === String(selectedSubmissionId)) || null;
+
+  const parseDate = (value) => {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+
+  const fromDate = parseDate(filterDateFrom);
+  const toDate = parseDate(filterDateTo);
+
+  const filteredSubmissions = submissions.filter((sub) => {
+    const matchesOperator = !filterOperatorId || String(sub.operatorId) === String(filterOperatorId);
+    const submissionDate = new Date(sub.date);
+    const matchesFrom = !fromDate || submissionDate >= fromDate;
+    const matchesTo = !toDate || submissionDate <= new Date(toDate.getTime() + 86400000 - 1);
+    return matchesOperator && matchesFrom && matchesTo;
+  });
+
+  const filteredAssignments = assignments.filter((assignment) => {
+    const matchesOperator = !filterOperatorId || String(assignment.operator_id) === String(filterOperatorId);
+    const assignedDate = new Date(assignment.assigned_at);
+    const matchesFrom = !fromDate || assignedDate >= fromDate;
+    const matchesTo = !toDate || assignedDate <= new Date(toDate.getTime() + 86400000 - 1);
+    return matchesOperator && matchesFrom && matchesTo;
+  });
 
   const exportSubmissionToPdf = (submission) => {
     if (!submission) return;
@@ -317,6 +345,28 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                 <p className="text-slate-500">Controles guardados por el equipo.</p>
               </div>
             </div>
+            <div className="grid gap-4 md:grid-cols-4 mb-6">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Operador</label>
+                <select className="w-full p-3 border border-slate-300 rounded-lg" value={filterOperatorId} onChange={(e) => setFilterOperatorId(e.target.value)}>
+                  <option value="">Todos</option>
+                  {operators.map((operator) => (
+                    <option key={operator.id} value={operator.id}>{operator.name || operator.username}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Desde</label>
+                <input type="date" className="w-full p-3 border border-slate-300 rounded-lg" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Hasta</label>
+                <input type="date" className="w-full p-3 border border-slate-300 rounded-lg" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} />
+              </div>
+              <div className="flex items-end">
+                <button type="button" onClick={() => { setFilterOperatorId(''); setFilterDateFrom(''); setFilterDateTo(''); }} className="w-full px-4 py-3 rounded-lg border border-slate-300 text-slate-700 bg-slate-50 hover:bg-slate-100">Limpiar filtros</button>
+              </div>
+            </div>
             {selectedSubmission && (
               <Card className="mb-6 border-blue-200 bg-blue-50">
                 <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 p-4">
@@ -357,9 +407,9 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                   </tr>
                 </thead>
                 <tbody>
-                  {submissions.length === 0 ? (
-                    <tr><td colSpan="6" className="text-center py-8">No hay registros aún.</td></tr>
-                  ) : submissions.map((sub) => {
+                  {filteredSubmissions.length === 0 ? (
+                    <tr><td colSpan="6" className="text-center py-8">No hay registros según los filtros seleccionados.</td></tr>
+                  ) : filteredSubmissions.map((sub) => {
                     const results = sub.results || [];
                     const missing = results.filter((r) => r.status === 'NO').length;
                     const yes = results.filter((r) => r.status === 'SI').length;
@@ -501,6 +551,28 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                 <p className="text-slate-500">Asigna checklists a operadores y revisa el estado de cada tarea.</p>
               </div>
             </div>
+            <div className="grid gap-4 md:grid-cols-4 mb-6">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Operador</label>
+                <select className="w-full p-3 border border-slate-300 rounded-lg" value={filterOperatorId} onChange={(e) => setFilterOperatorId(e.target.value)}>
+                  <option value="">Todos</option>
+                  {operators.map((operator) => (
+                    <option key={operator.id} value={operator.id}>{operator.name || operator.username}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Desde</label>
+                <input type="date" className="w-full p-3 border border-slate-300 rounded-lg" value={filterDateFrom} onChange={(e) => setFilterDateFrom(e.target.value)} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Hasta</label>
+                <input type="date" className="w-full p-3 border border-slate-300 rounded-lg" value={filterDateTo} onChange={(e) => setFilterDateTo(e.target.value)} />
+              </div>
+              <div className="flex items-end">
+                <button type="button" onClick={() => { setFilterOperatorId(''); setFilterDateFrom(''); setFilterDateTo(''); }} className="w-full px-4 py-3 rounded-lg border border-slate-300 text-slate-700 bg-slate-50 hover:bg-slate-100">Limpiar filtros</button>
+              </div>
+            </div>
             <div className="grid md:grid-cols-2 gap-6 mb-8">
               <div className="rounded-3xl border border-slate-200 p-5 bg-slate-50">
                 <h3 className="font-semibold text-slate-800 mb-4">Asignar checklist</h3>
@@ -541,9 +613,9 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                     </tr>
                   </thead>
                   <tbody>
-                    {assignments.length === 0 ? (
-                      <tr><td colSpan="5" className="px-3 py-4 text-slate-500">No hay asignaciones.</td></tr>
-                    ) : assignments.map((assignment) => (
+                    {filteredAssignments.length === 0 ? (
+                      <tr><td colSpan="5" className="px-3 py-4 text-slate-500">No hay asignaciones según los filtros seleccionados.</td></tr>
+                    ) : filteredAssignments.map((assignment) => (
                       <tr key={assignment.id} className="border-t border-slate-100 hover:bg-slate-50">
                         <td className="px-3 py-3">{assignment.template_name}</td>
                         <td className="px-3 py-3">{assignment.operator_name}</td>
