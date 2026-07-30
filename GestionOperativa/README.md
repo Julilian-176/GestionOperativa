@@ -71,6 +71,14 @@ El backend crea automáticamente un usuario administrador por defecto:
 
 Se recomienda cambiar esta contraseña en un entorno real.
 
+## Nuevas funcionalidades añadidas
+
+- Asignar y desasignar checklists: los roles `admin` y `supervisor` pueden asignar y desasignar checklists a operadores desde el panel de Asignaciones.
+- Historial por operador: cada operador ve en su perfil el apartado "Mis registros" con el historial de checklists realizados (fecha, items respondidos, observaciones y firma).
+- Exportar a PDF: desde el detalle de un registro se puede generar un PDF listo para imprimir o guardar.
+
+Estas mejoras están disponibles en la versión local y en la versión que se levanta con Docker.
+
 ## Scripts disponibles
 
 ### Frontend
@@ -94,4 +102,33 @@ npm start
 - Los datos se almacenan localmente en la base de datos SQLite del backend.
 - Los archivos de entorno y bases de datos están excluidos del repositorio por seguridad.
 - Para un uso real, conviene proteger el backend y reemplazar las credenciales iniciales.
+
+## Rutas y archivos relevantes
+
+- Backend: `backend/server.js` (API REST, SQLite en `backend/data/cuartel.db`).
+- Frontend: `src/main.jsx` (punto de entrada React + rutas internas de UI).
+
+## Cómo probar rápidamente
+
+1. Levantar localmente (sin Docker):
+```bash
+cd GestionOperativa
+npm install
+cd backend && npm install && cd ..
+cd backend && npm start &
+npm run dev
+```
+2. Levantar con Docker (reconstruir y ejecutar en background):
+```bash
+docker compose down
+docker compose up --build -d
+```
+3. Entra en http://localhost:5173 (o http://localhost:8080 si usas la imagen Nginx) y prueba:
+   - Iniciar sesión como `admin` / `admin123`.
+   - Crear un usuario operador desde Administración.
+   - Asignar un checklist al operador (desde Admin o Supervisor).
+   - Entrar como operador, completar el checklist y verificar que aparece en "Mis registros".
+   - Abrir el detalle de un registro y usar "Exportar PDF".
+
+Si encuentras problemas, revisa los logs del backend (`backend` terminal) y del frontend (terminal Vite) para mensajes de error.
 
