@@ -161,7 +161,7 @@ const DashboardView = ({ user, onLogout, onOpenOperator, onOpenAdmin }) => (
   </div>
 );
 
-const AdminView = ({ user, templates, submissions, users, operators, assignments, onSaveTemplate, onDeleteTemplate, onCreateUser, onAssignChecklist, onBack, onOpenOperator }) => {
+const AdminView = ({ user, templates, submissions, users, operators, assignments, onSaveTemplate, onDeleteTemplate, onCreateUser, onAssignChecklist, onUnassignChecklist, onBack, onOpenOperator }) => {
   const [activeTab, setActiveTab] = useState('registros');
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [newUser, setNewUser] = useState({ username: '', name: '', password: '', role: 'operator' });
@@ -169,6 +169,69 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
   const [assignTemplateId, setAssignTemplateId] = useState('');
   const [assignOperatorId, setAssignOperatorId] = useState('');
   const [assignLoading, setAssignLoading] = useState(false);
+  const [selectedSubmissionId, setSelectedSubmissionId] = useState(null);
+  const selectedSubmission = submissions.find((sub) => String(sub.id) === String(selectedSubmissionId)) || null;
+
+  const exportSubmissionToPdf = (submission) => {
+    if (!submission) return;
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) return;
+    const escapeHtml = (value = '') => String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const rows = (submission.results || []).map((result, idx) => `
+      <tr>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${idx + 1}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${escapeHtml(result.item)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${escapeHtml(result.status)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${escapeHtml(result.observation || '-')}</td>
+      </tr>
+    `).join('');
+
+    const html = `<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>${escapeHtml(submission.templateName)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #0f172a; padding: 24px; }
+            h1 { margin-bottom: 8px; }
+            .meta { margin-bottom: 16px; color: #334155; }
+            table { width: 100%; border-collapse: collapse; }
+            th { text-align: left; background: #f8fafc; padding: 8px 6px; border-bottom: 2px solid #cbd5e1; }
+          </style>
+        </head>
+        <body>
+          <h1>${escapeHtml(submission.templateName)}</h1>
+          <div class="meta">
+            <div><strong>Fecha:</strong> ${escapeHtml(new Date(submission.date).toLocaleString())}</div>
+            <div><strong>Responsable:</strong> ${escapeHtml(submission.operatorName || '-')}</div>
+            <div><strong>Firma:</strong> ${escapeHtml(submission.signature || '-')}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Ítem</th>
+                <th>Estado</th>
+                <th>Observación</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </body>
+      </html>`;
+
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+      printWindow.print();
+      printWindow.close();
+    }, 250);
+  };
 
   const handleCreateNewTemplate = () => {
     setEditingTemplate({ name: '', categories: [{ name: 'NUEVA CATEGORÍA', items: ['Nuevo ítem'] }] });
@@ -254,6 +317,33 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                 <p className="text-slate-500">Controles guardados por el equipo.</p>
               </div>
             </div>
+            {selectedSubmission && (
+              <Card className="mb-6 border-blue-200 bg-blue-50">
+                <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3 p-4">
+                  <div>
+                    <h3 className="font-semibold text-slate-800">Detalle del checklist</h3>
+                    <p className="text-sm text-slate-600">{selectedSubmission.templateName} · {selectedSubmission.operatorName} · {new Date(selectedSubmission.date).toLocaleString()}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" onClick={() => exportSubmissionToPdf(selectedSubmission)}>Exportar PDF</Button>
+                    <Button variant="outline" onClick={() => setSelectedSubmissionId(null)}>Cerrar detalle</Button>
+                  </div>
+                </div>
+                <div className="px-4 pb-4 space-y-3">
+                  {(selectedSubmission.results || []).map((result, index) => (
+                    <div key={`${selectedSubmission.id}-${index}`} className="rounded-lg border border-slate-200 bg-white p-3">
+                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                        <p className="font-medium text-slate-800">{result.item}</p>
+                        <span className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-xs font-semibold ${result.status === 'SI' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                          {result.status}
+                        </span>
+                      </div>
+                      {result.observation ? <p className="mt-2 text-sm text-slate-600">Observación: {result.observation}</p> : <p className="mt-2 text-sm text-slate-500">Sin observaciones.</p>}
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm text-slate-600">
                 <thead className="text-xs text-slate-700 uppercase bg-slate-100">
@@ -262,14 +352,17 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                     <th className="px-4 py-3">Plantilla</th>
                     <th className="px-4 py-3">Responsable</th>
                     <th className="px-4 py-3">Rol</th>
-                    <th className="px-4 py-3 rounded-tr-lg">Estado</th>
+                    <th className="px-4 py-3">Estado</th>
+                    <th className="px-4 py-3 rounded-tr-lg">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
                   {submissions.length === 0 ? (
-                    <tr><td colSpan="5" className="text-center py-8">No hay registros aún.</td></tr>
+                    <tr><td colSpan="6" className="text-center py-8">No hay registros aún.</td></tr>
                   ) : submissions.map((sub) => {
-                    const missing = sub.results.filter((r) => r.status === 'NO').length;
+                    const results = sub.results || [];
+                    const missing = results.filter((r) => r.status === 'NO').length;
+                    const yes = results.filter((r) => r.status === 'SI').length;
                     return (
                       <tr key={sub.id} className="border-b border-slate-100 hover:bg-slate-50">
                         <td className="px-4 py-3 whitespace-nowrap">{new Date(sub.date).toLocaleString()}</td>
@@ -282,6 +375,12 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                           ) : (
                             <span className="bg-green-100 text-green-800 py-1 px-2 rounded-full text-xs font-bold border border-green-200">Sin faltantes</span>
                           )}
+                          <div className="mt-2 text-xs text-slate-500">{yes} SI / {missing} NO</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Button variant="secondary" className="text-sm py-2" onClick={() => setSelectedSubmissionId(sub.id)}>
+                            Ver respuestas
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -438,17 +537,23 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                       <th className="px-3 py-2">Operador</th>
                       <th className="px-3 py-2">Asignado por</th>
                       <th className="px-3 py-2">Estado</th>
+      <th className="px-3 py-2">Acción</th>
                     </tr>
                   </thead>
                   <tbody>
                     {assignments.length === 0 ? (
-                      <tr><td colSpan="4" className="px-3 py-4 text-slate-500">No hay asignaciones.</td></tr>
+                      <tr><td colSpan="5" className="px-3 py-4 text-slate-500">No hay asignaciones.</td></tr>
                     ) : assignments.map((assignment) => (
                       <tr key={assignment.id} className="border-t border-slate-100 hover:bg-slate-50">
                         <td className="px-3 py-3">{assignment.template_name}</td>
                         <td className="px-3 py-3">{assignment.operator_name}</td>
                         <td className="px-3 py-3">{assignment.assigned_by_name}</td>
                         <td className="px-3 py-3 uppercase">{assignment.status}</td>
+                        <td className="px-3 py-3">
+                          <Button variant="danger" className="text-sm py-2" onClick={() => onUnassignChecklist(assignment.id)}>
+                            Desasignar
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -537,7 +642,7 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
 
   const selectedAssignment = assignments.find((assignment) => String(assignment.id) === String(selectedAssignmentId));
   const activeTemplate = selectedAssignment ? templates.find((template) => template.id === selectedAssignment.template_id) : null;
-  const mySubmissions = submissions || [];
+  const mySubmissions = (submissions || []).filter((submission) => String(submission.operatorId) === String(user?.id));
   const selectedSubmission = mySubmissions.find((submission) => String(submission.id) === String(selectedSubmissionId));
 
   const latestSubmission = selectedAssignment
@@ -546,10 +651,7 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
         .sort((a, b) => new Date(b.date) - new Date(a.date))[0]
     : null;
 
-  const assignedTasks = assignments.filter((assignment) => 
-    (assignment.status === 'assigned' || !assignment.status) &&
-    !mySubmissions.some((s) => String(s.templateId) === String(assignment.template_id) && String(s.operatorId) === String(user.id))
-  );
+  const assignedTasks = assignments.filter((assignment) => assignment.status === 'assigned' || !assignment.status);
 
   const totalItems = activeTemplate ? activeTemplate.categories.reduce((sum, category) => sum + category.items.length, 0) : 0;
   const completedItems = activeTemplate ? activeTemplate.categories.reduce((sum, category) => sum + category.items.reduce((itemSum, item) => {
@@ -557,7 +659,7 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
     return itemSum + (status === 'SI' || status === 'NO' ? 1 : 0);
   }, 0), 0) : 0;
   const missingItems = totalItems - completedItems;
-  const canSubmit = selectedAssignment?.status === 'assigned' && operatorName.trim() && signature.trim() && missingItems === 0;
+  const canSubmit = (selectedAssignment?.status === 'assigned' || !selectedAssignment?.status) && operatorName.trim() && signature.trim() && missingItems === 0;
 
   const handleToggle = (categoryName, itemName, value) => {
     setFormData((prev) => ({ ...prev, [`${categoryName}::${itemName}`]: value }));
@@ -569,7 +671,7 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!selectedAssignment || selectedAssignment.status !== 'assigned') {
+    if (!selectedAssignment || (selectedAssignment.status && selectedAssignment.status !== 'assigned')) {
       alert('No puedes enviar este checklist.');
       return;
     }
@@ -611,6 +713,67 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
     setSignature('');
   };
 
+  const exportSubmissionToPdf = (submission) => {
+    if (!submission) return;
+    const printWindow = window.open('', '_blank', 'width=900,height=700');
+    if (!printWindow) return;
+    const escapeHtml = (value = '') => String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+    const rows = (submission.results || []).map((result, idx) => `
+      <tr>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${idx + 1}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${escapeHtml(result.item)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${escapeHtml(result.status)}</td>
+        <td style="padding:8px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;">${escapeHtml(result.observation || '-')}</td>
+      </tr>
+    `).join('');
+
+    const html = `<!doctype html>
+      <html>
+        <head>
+          <meta charset="utf-8" />
+          <title>${escapeHtml(submission.templateName)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #0f172a; padding: 24px; }
+            h1 { margin-bottom: 8px; }
+            .meta { margin-bottom: 16px; color: #334155; }
+            table { width: 100%; border-collapse: collapse; }
+            th { text-align: left; background: #f8fafc; padding: 8px 6px; border-bottom: 2px solid #cbd5e1; }
+          </style>
+        </head>
+        <body>
+          <h1>${escapeHtml(submission.templateName)}</h1>
+          <div class="meta">
+            <div><strong>Fecha:</strong> ${escapeHtml(new Date(submission.date).toLocaleString())}</div>
+            <div><strong>Responsable:</strong> ${escapeHtml(submission.operatorName || '-')}</div>
+            <div><strong>Firma:</strong> ${escapeHtml(submission.signature || '-')}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Ítem</th>
+                <th>Estado</th>
+                <th>Observación</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </body>
+      </html>`;
+
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+      printWindow.print();
+      printWindow.close();
+    }, 250);
+  };
+
   if (selectedSubmissionId && selectedSubmission) {
     return (
       <div className="bg-slate-50 min-h-screen pb-24">
@@ -619,7 +782,9 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
             <Lucide.ArrowLeft size={24} />
           </button>
           <h1 className="font-bold text-lg text-slate-800 truncate px-2">{selectedSubmission.templateName}</h1>
-          <div className="w-8" />
+          <button type="button" onClick={() => exportSubmissionToPdf(selectedSubmission)} className="px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-700 hover:bg-slate-50">
+            Exportar PDF
+          </button>
         </div>
         <div className="p-4 max-w-3xl mx-auto space-y-6">
           <Card className="p-4">
@@ -699,7 +864,11 @@ const OperatorView = ({ templates, assignments, submissions, onSubmit, onBack, u
                   <button type="button" onClick={() => setSelectedSubmissionId(String(item.id))} className="w-full text-left">
                     <p className="text-slate-800 font-semibold">{item.templateName}</p>
                     <p className="text-slate-500 text-sm">{new Date(item.date).toLocaleString()}</p>
-                    <p className="text-sm text-slate-600 mt-2">Estado: {item.results.filter((r) => r.status === 'NO').length > 0 ? 'Tiene no conformidades' : 'Sin faltantes'}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                      <span>Estado: {item.results.filter((r) => r.status === 'NO').length > 0 ? 'Tiene no conformidades' : 'Sin faltantes'}</span>
+                      <span className="text-slate-400">•</span>
+                      <span>Respuestas: {item.results.filter((r) => r.status === 'SI').length} SI / {item.results.filter((r) => r.status === 'NO').length} NO</span>
+                    </div>
                   </button>
                 </Card>
               ))}
@@ -887,13 +1056,18 @@ const App = () => {
       setSubmissions(submissionsData);
       setAssignments(assignmentsData);
 
-      if (userRole === 'admin' || userRole === 'supervisor') {
+      if (userRole === 'admin') {
         const [usersData, operatorsData] = await Promise.all([
           apiFetch('/api/users'),
           apiFetch('/api/operators')
         ]);
-        setUsers(usersData);
-        setOperators(operatorsData);
+        setUsers(usersData || []);
+        setOperators(operatorsData || []);
+      } else if (userRole === 'supervisor') {
+        // Supervisors can fetch operators but not the full users list (admins only)
+        const operatorsData = await apiFetch('/api/operators');
+        setOperators(operatorsData || []);
+        setUsers([]);
       } else {
         setUsers([]);
         setOperators([]);
@@ -1009,6 +1183,13 @@ const App = () => {
     await loadData(currentUser?.role);
   };
 
+  const handleUnassignChecklist = async (assignmentId) => {
+    if (!window.confirm('¿Desasignar este checklist?')) return;
+    setError(null);
+    await apiFetch(`/api/assignments/${assignmentId}`, { method: 'DELETE' });
+    await loadData(currentUser?.role);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -1022,7 +1203,7 @@ const App = () => {
   }
 
   if (view === 'operator') {
-    return <OperatorView templates={templates} assignments={assignments} onSubmit={handleSubmitChecklist} onBack={() => setView('dashboard')} user={currentUser} />;
+    return <OperatorView templates={templates} assignments={assignments} submissions={submissions} onSubmit={handleSubmitChecklist} onBack={() => setView('dashboard')} user={currentUser} />;
   }
 
   if (view === 'admin') {
@@ -1038,6 +1219,7 @@ const App = () => {
         onDeleteTemplate={handleDeleteTemplate}
         onCreateUser={handleCreateUser}
         onAssignChecklist={handleAssignChecklist}
+        onUnassignChecklist={handleUnassignChecklist}
         onBack={() => setView('dashboard')}
         onOpenOperator={() => setView('operator')}
       />

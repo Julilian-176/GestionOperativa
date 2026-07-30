@@ -136,8 +136,8 @@ const getAssignmentsForUser = (user) => {
   }
   return db.prepare('SELECT * FROM assignments ORDER BY assigned_at DESC').all();
 };
-const getAssignment = (operatorId, templateId) => db.prepare('SELECT * FROM assignments WHERE operator_id = ? AND template_id = ? AND status = ?').get(operatorId, templateId, 'assigned');
-const completeAssignment = (assignmentId) => db.prepare('UPDATE assignments SET status = ?, completed_at = ? WHERE id = ?').run('completed', new Date().toISOString(), assignmentId);
+const getAssignment = (operatorId, templateId) => db.prepare('SELECT * FROM assignments WHERE operator_id = ? AND template_id = ? ORDER BY assigned_at DESC LIMIT 1').get(operatorId, templateId);
+const getActiveAssignment = (operatorId, templateId) => db.prepare('SELECT * FROM assignments WHERE operator_id = ? AND template_id = ? AND (status IS NULL OR status = ?) ORDER BY assigned_at DESC LIMIT 1').get(operatorId, templateId, 'assigned');
 
 const ensureDefaultAdmin = () => {
   const count = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
@@ -220,9 +220,24 @@ app.post('/api/assignments', authMiddleware, requireRole('admin', 'supervisor'),
   if (!template) {
     return res.status(400).json({ error: 'Plantilla no encontrada' });
   }
+
+  const existingActive = getActiveAssignment(assignedUser.id, template.id);
+  if (existingActive) {
+    return res.status(409).json({ error: 'Este checklist ya está asignado a ese usuario' });
+  }
+
   db.prepare('INSERT INTO assignments (template_id, template_name, operator_id, operator_name, assigned_by_id, assigned_by_name, assigned_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(template.id, template.name, assignedUser.id, assignedUser.name, req.user.id, req.user.name, new Date().toISOString());
   res.status(201).json({ message: 'Checklist asignado correctamente' });
+});
+
+app.delete('/api/assignments/:id', authMiddleware, requireRole('admin', 'supervisor'), (req, res) => {
+  const assignment = db.prepare('SELECT * FROM assignments WHERE id = ?').get(req.params.id);
+  if (!assignment) {
+    return res.status(404).json({ error: 'Asignación no encontrada' });
+  }
+  db.prepare('DELETE FROM assignments WHERE id = ?').run(req.params.id);
+  res.json({ message: 'Asignación desasignada correctamente' });
 });
 
 app.post('/api/users', authMiddleware, requireRole('admin'), (req, res) => {
@@ -286,6 +301,7 @@ app.get('/api/submissions', authMiddleware, (req, res) => {
     operatorId: row.operator_id,
     operatorRole: row.operator_role,
     date: row.date,
+    signature: row.signature,
     results: JSON.parse(row.results),
     created_at: row.created_at
   }));
@@ -305,9 +321,8 @@ app.post('/api/submissions', authMiddleware, requireRole('operator', 'supervisor
   if (req.user.role === 'operator') {
     const assignment = getAssignment(req.user.id, templateId);
     if (!assignment) {
-      return res.status(403).json({ error: 'Checklist no asignado o ya completado' });
+      return res.status(403).json({ error: 'Checklist no asignado' });
     }
-    completeAssignment(assignment.id);
   }
 
   const insert = db.prepare('INSERT INTO submissions (template_id, template_name, operator_name, operator_id, operator_role, date, signature, results, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
