@@ -26,6 +26,10 @@
 - [ ] Mejoras de UI/UX
 - [ ] Sistema de firma mejorado
 - [ ] Otras funcionalidades futuras
+- [ ] Rescatar flujo de checklist operativo con estados SI/NO y observaciones
+- [ ] Rescatar vista administrativa de registros recientes
+- [ ] Evaluar persistencia local/offline como mejora futura
+- [ ] Revisar flujo visual de firma/entrega al finalizar checklist
 
 ## Nota
 - Estas tareas no se implementarán en esta etapa.
