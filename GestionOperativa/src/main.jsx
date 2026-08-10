@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client';
 import * as Lucide from 'lucide-react';
 import './index.css';
 import './App.css';
+import { apiFetch } from './services/api';
 
 const AUTH_STORAGE_KEY = 'gestion-operativa-auth';
-const API_BASE = import.meta.env.VITE_API_BASE || '';
 
 const saveAuth = (payload) => window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(payload));
 const clearAuth = () => window.localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -17,35 +17,17 @@ const getStoredAuth = () => {
   }
 };
 
-const apiFetch = async (path, options = {}) => {
+const authApiFetch = async (path, options = {}) => {
   const stored = getStoredAuth();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {})
-  };
-  if (stored?.token) {
-    headers.Authorization = `Bearer ${stored.token}`;
-  }
-
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers
-  });
-  const text = await response.text();
-  let body = null;
   try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
-    if (response.status === 401) {
+    return await apiFetch(path, { ...options, token: stored?.token });
+  } catch (err) {
+    if (err?.status === 401) {
       clearAuth();
       window.location.reload();
     }
-    throw new Error(body?.error || 'Error de comunicación con el backend');
+    throw err;
   }
-  return body;
 };
 
 const Button = ({ children, onClick, variant = 'primary', className = '', type = 'button', disabled = false }) => {
@@ -1118,9 +1100,9 @@ const App = () => {
   const loadData = async (userRole) => {
     try {
       const sharedPromises = [
-        apiFetch('/api/templates'),
-        apiFetch('/api/submissions'),
-        apiFetch('/api/assignments')
+        authApiFetch('/api/templates'),
+        authApiFetch('/api/submissions'),
+        authApiFetch('/api/assignments')
       ];
 
       const [templatesData, submissionsData, assignmentsData] = await Promise.all(sharedPromises);
@@ -1130,14 +1112,14 @@ const App = () => {
 
       if (userRole === 'admin') {
         const [usersData, operatorsData] = await Promise.all([
-          apiFetch('/api/users'),
-          apiFetch('/api/operators')
+          authApiFetch('/api/users'),
+          authApiFetch('/api/operators')
         ]);
         setUsers(usersData || []);
         setOperators(operatorsData || []);
       } else if (userRole === 'supervisor') {
         // Supervisors can fetch operators but not the full users list (admins only)
-        const operatorsData = await apiFetch('/api/operators');
+        const operatorsData = await authApiFetch('/api/operators');
         setOperators(operatorsData || []);
         setUsers([]);
       } else {
@@ -1156,7 +1138,7 @@ const App = () => {
       return;
     }
     setCurrentUser(stored.user);
-    apiFetch('/auth/me')
+    authApiFetch('/auth/me')
       .then(() => loadData(stored.user.role))
       .catch(() => {
         clearAuth();
@@ -1168,7 +1150,7 @@ const App = () => {
   const handleLogin = async (username, password) => {
     try {
       setError(null);
-      const result = await apiFetch('/auth/login', {
+      const result = await authApiFetch('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password })
       });
@@ -1193,7 +1175,7 @@ const App = () => {
 
   const handleSaveTemplate = async (templateData) => {
     setError(null);
-    await apiFetch('/api/templates', {
+    await authApiFetch('/api/templates', {
       method: 'POST',
       body: JSON.stringify(templateData)
     });
@@ -1203,14 +1185,14 @@ const App = () => {
   const handleDeleteTemplate = async (templateId) => {
     if (!window.confirm('¿Eliminar esta plantilla?')) return;
     setError(null);
-    await apiFetch(`/api/templates/${templateId}`, { method: 'DELETE' });
+    await authApiFetch(`/api/templates/${templateId}`, { method: 'DELETE' });
     await loadData(currentUser?.role);
   };
 
   const handleSubmitChecklist = async (submissionData) => {
     setError(null);
     try {
-      const result = await apiFetch('/api/submissions', {
+      const result = await authApiFetch('/api/submissions', {
         method: 'POST',
         body: JSON.stringify(submissionData)
       });
@@ -1239,7 +1221,7 @@ const App = () => {
 
   const handleCreateUser = async (userData) => {
     setError(null);
-    await apiFetch('/api/users', {
+    await authApiFetch('/api/users', {
       method: 'POST',
       body: JSON.stringify(userData)
     });
@@ -1248,7 +1230,7 @@ const App = () => {
 
   const handleAssignChecklist = async (assignmentData) => {
     setError(null);
-    await apiFetch('/api/assignments', {
+    await authApiFetch('/api/assignments', {
       method: 'POST',
       body: JSON.stringify(assignmentData)
     });
@@ -1258,7 +1240,7 @@ const App = () => {
   const handleUnassignChecklist = async (assignmentId) => {
     if (!window.confirm('¿Desasignar este checklist?')) return;
     setError(null);
-    await apiFetch(`/api/assignments/${assignmentId}`, { method: 'DELETE' });
+    await authApiFetch(`/api/assignments/${assignmentId}`, { method: 'DELETE' });
     await loadData(currentUser?.role);
   };
 
