@@ -94,7 +94,7 @@ const LoginView = ({ onLogin, errorMessage }) => {
               <Lucide.Lock size={32} className="text-white" />
             </div>
             <h1 className="text-3xl font-bold text-slate-800 mb-2">Ingreso Local</h1>
-            <p className="text-slate-500">Usuario por defecto: admin / admin123</p>
+            <p className="text-slate-500">Usuario administrador configurado durante la instalación</p>
           </div>
           {errorMessage && <div className="mb-4 text-sm text-red-600">{errorMessage}</div>}
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -116,7 +116,7 @@ const LoginView = ({ onLogin, errorMessage }) => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full p-3 border border-slate-300 rounded-lg outline-none focus:border-blue-500"
-                placeholder="admin123"
+                placeholder="<CONFIGURAR_PASSWORD>"
                 autoComplete="current-password"
                 required
               />

@@ -4,8 +4,103 @@ const Database = require('better-sqlite3');
 const crypto = require('crypto');
 
 const app = express();
-app.use(cors());
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:8080',
+  'http://127.0.0.1:8080'
+];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error('Origen no permitido por CORS'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: false
+}));
 app.use(express.json());
+
+const sendSafeError = (res, statusCode, message) => {
+  res.status(statusCode).json({ error: message });
+};
+
+const getSafeErrorMessage = (statusCode, error) => {
+  if (statusCode === 500) {
+    return 'Error interno del servidor';
+  }
+  if (typeof error === 'string' && error.trim()) {
+    return error;
+  }
+  if (error && typeof error.message === 'string' && error.message.trim()) {
+    return error.message;
+  }
+  return 'Solicitud no válida';
+};
+
+const rateLimiters = {
+  login: { max: 5, windowMs: 5 * 60 * 1000, entries: new Map() },
+  write: { max: 30, windowMs: 5 * 60 * 1000, entries: new Map() }
+};
+
+const normalizeIp = (ip) => {
+  if (!ip) return 'unknown';
+  const trimmed = ip.trim();
+  if (trimmed === '::1' || trimmed === '127.0.0.1' || trimmed === '::ffff:127.0.0.1') {
+    return '127.0.0.1';
+  }
+  return trimmed;
+};
+
+const getClientIp = (req) => {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string') {
+    const first = forwarded.split(',')[0].trim();
+    return normalizeIp(first);
+  }
+  return normalizeIp(req.socket?.remoteAddress || 'unknown');
+};
+
+const getRateLimitKey = (req, bucket) => `${bucket}:${getClientIp(req)}`;
+
+const rateLimitMiddleware = (bucket) => (req, res, next) => {
+  const { max, windowMs, entries } = rateLimiters[bucket];
+  const now = Date.now();
+  const key = getRateLimitKey(req, bucket);
+  const current = entries.get(key) || [];
+  const valid = current.filter((timestamp) => now - timestamp < windowMs);
+
+  if (valid.length >= max) {
+    const retryAfter = Math.ceil((windowMs - (now - valid[0])) / 1000);
+    res.set('Retry-After', String(Math.max(retryAfter, 1)));
+    return res.status(429).json({ error: 'Demasiadas solicitudes. Intente nuevamente más tarde.' });
+  }
+
+  valid.push(now);
+  entries.set(key, valid);
+  next();
+};
+
+const isSensitiveWriteRoute = (req) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return false;
+  }
+  return /^\/api\/(users|templates|assignments|submissions)(\/|$)/.test(req.path);
+};
+
+app.use((req, res, next) => {
+  if (req.path === '/auth/login') {
+    return rateLimitMiddleware('login')(req, res, next);
+  }
+  if (isSensitiveWriteRoute(req)) {
+    return rateLimitMiddleware('write')(req, res, next);
+  }
+  next();
+});
 
 const db = new Database('./data/cuartel.db');
 
@@ -142,10 +237,24 @@ const getActiveAssignment = (operatorId, templateId) => db.prepare('SELECT * FRO
 const ensureDefaultAdmin = () => {
   const count = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
   if (count === 0) {
-    const { salt, hash } = hashPassword('admin123');
+    const bootstrapEnabled = process.env.BOOTSTRAP_ADMIN_CREATE === 'true';
+    const bootstrapUsername = process.env.BOOTSTRAP_ADMIN_USERNAME?.trim();
+    const bootstrapPassword = process.env.BOOTSTRAP_ADMIN_PASSWORD;
+
+    if (!bootstrapEnabled) {
+      console.log('Bootstrap admin disabled. No default admin created. Set BOOTSTRAP_ADMIN_CREATE=true and BOOTSTRAP_ADMIN_USERNAME/BOOTSTRAP_ADMIN_PASSWORD to create one explicitly.');
+      return;
+    }
+
+    if (!bootstrapUsername || !bootstrapPassword) {
+      console.log('Bootstrap admin requested but BOOTSTRAP_ADMIN_USERNAME or BOOTSTRAP_ADMIN_PASSWORD is missing. No admin created.');
+      return;
+    }
+
+    const { salt, hash } = hashPassword(bootstrapPassword);
     db.prepare('INSERT INTO users (username, name, role, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run('admin', 'Administrador', 'admin', hash, salt, new Date().toISOString());
-    console.log('Default admin created: username=admin password=admin123');
+      .run(bootstrapUsername, 'Administrador', 'admin', hash, salt, new Date().toISOString());
+    console.log(`Bootstrap admin created: username=${bootstrapUsername}`);
   }
 };
 
@@ -246,7 +355,7 @@ app.post('/api/users', authMiddleware, requireRole('admin'), (req, res) => {
     return res.status(400).json({ error: 'username, password y role son obligatorios' });
   }
   if (getUserByUsername(username)) {
-    return res.status(400).json({ error: 'El usuario ya existe' });
+    return res.status(409).json({ error: 'El usuario ya existe' });
   }
   const { salt, hash } = hashPassword(password);
   db.prepare('INSERT INTO users (username, name, role, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -357,6 +466,24 @@ app.post('/api/submissions', authMiddleware, requireRole('operator', 'supervisor
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
+});
+
+app.use((req, res) => {
+  sendSafeError(res, 404, 'Recurso no encontrado');
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return sendSafeError(res, 400, 'Solicitud inválida');
+  }
+
+  const statusCode = Number.isInteger(err?.status) ? err.status : 500;
+  const message = getSafeErrorMessage(statusCode, err);
+  return sendSafeError(res, statusCode, message);
 });
 
 const PORT = process.env.PORT || 3000;

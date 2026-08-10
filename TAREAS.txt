@@ -12,3 +12,21 @@
 
 - agrupar ckeclist por departamento para asignar su área
 
+- Eliminar usuarios
+
+- Hacer copias de seguridad en PDF cada cierto tiempo
+
+- Crear formularios de control de stock
+
+- que el inicio de sesion sea indistinto de minuscula y mayuscula
+
+- Hora de inicio y finalizacion del checklist, solo visto por el supervisor y administrador
+
+- Vista, en usuarios de supervisor y administrador.  de personal asignado a que area, y tiempo que lleva en la misma,
+
+- crear comentarios por supervisor y administrador en los controles realizados y ya enviados
+
+- OPERADOR: vista del ultimo control solo acceso por 24Hs, no borrar el historial pero si el acceso a la vista a las 24hs
+
+_ BUG ENCONTRADO: 
+	Al asignar no me descrimina por usuario, me asigna a todos lo mismo.

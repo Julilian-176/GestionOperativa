@@ -67,7 +67,7 @@ Luego puedes abrir:
 El backend crea automáticamente un usuario administrador por defecto:
 
 - Usuario: admin
-- Contraseña: admin123
+- Contraseña: <CONFIGURAR_PASSWORD>
 
 Se recomienda cambiar esta contraseña en un entorno real.
 
@@ -124,7 +124,7 @@ docker compose down
 docker compose up --build -d
 ```
 3. Entra en http://localhost:5173 (o http://localhost:8080 si usas la imagen Nginx) y prueba:
-   - Iniciar sesión como `admin` / `admin123`.
+   - Iniciar sesión como `admin` / `<CONFIGURAR_PASSWORD>`.
    - Crear un usuario operador desde Administración.
    - Asignar un checklist al operador (desde Admin o Supervisor).
    - Entrar como operador, completar el checklist y verificar que aparece en "Mis registros".

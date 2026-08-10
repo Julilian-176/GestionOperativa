@@ -67,7 +67,7 @@ Luego puedes abrir:
 El backend crea automáticamente un usuario administrador por defecto:
 
 - Usuario: admin
-- Contraseña: admin123
+- Contraseña: <CONFIGURAR_PASSWORD>
 
 Se recomienda cambiar esta contraseña en un entorno real.
 

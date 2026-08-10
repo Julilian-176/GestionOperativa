@@ -1,29 +1,100 @@
+# Dependencias Node
+node_modules/
+**/node_modules/
+
+# Builds
+dist/
+**/dist/
+build/
+**/build/
+
+# Variables de entorno / secretos
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# SQLite
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+
+# Backups
+*.bak
+*.backup
+*.old
+backups/
+backup/
+**/backups/
+**/backup/
+
 # Logs
-logs
 *.log
+logs/
+**/logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
-.env
-.env.*
-*.db
-*.sqlite
-*.sqlite3
+# Temporales
+tmp/
+temp/
+**/tmp/
+**/temp/
+*.tmp
+*.temp
+*.swp
+*.swo
 
-# Editor directories and files
+# VS Code
 .vscode/*
 !.vscode/extensions.json
-.idea
+!.vscode/settings.json
+
+# IDE
+.idea/
+*.iml
+
+# Sistema operativo
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+Thumbs.db
+desktop.ini
+
+# Testing
+coverage/
+.nyc_output/
+
+# Cache
+.cache/
+.vite/
+**/.vite/
+.eslintcache
+
+# Certificados y claves privadas
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+
+# Archivos sensibles específicos del proyecto
+cuartel.db
+cuartel.db.bak
+backend/cuartel.db
+backend/cuartel.db.bak
+
+# Scripts temporales de diagnóstico / verificación
+backend/.instrument-rate-limit.js
+backend/crack-check.js
+backend/debug-preload.js
+backend/inspect-*.js
+backend/verify-*.js

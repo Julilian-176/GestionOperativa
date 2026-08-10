@@ -115,10 +115,10 @@ const getUserByUsername = (username) => db.prepare('SELECT * FROM users WHERE us
 const ensureDefaultAdmin = () => {
   const count = db.prepare('SELECT COUNT(*) AS total FROM users').get().total;
   if (count === 0) {
-    const { salt, hash } = hashPassword('admin123');
+    const { salt, hash } = hashPassword('<CONFIGURAR_PASSWORD>');
     db.prepare('INSERT INTO users (username, name, role, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run('admin', 'Administrador', 'admin', hash, salt, new Date().toISOString());
-    console.log('Default admin created: username=admin password=admin123');
+    console.log('Default admin created: username=admin password=<CONFIGURAR_PASSWORD>');
   }
 };
 
