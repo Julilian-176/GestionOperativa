@@ -4,6 +4,7 @@ const Database = require('better-sqlite3');
 const crypto = require('crypto');
 const { rateLimitRouter } = require('./middleware/rateLimit');
 const { createAuthMiddleware, requireRole } = require('./middleware/auth');
+const { sendSafeError, getSafeErrorMessage } = require('./utils/errors');
 
 const app = express();
 const allowedOrigins = [
@@ -26,23 +27,6 @@ app.use(cors({
   credentials: false
 }));
 app.use(express.json());
-
-const sendSafeError = (res, statusCode, message) => {
-  res.status(statusCode).json({ error: message });
-};
-
-const getSafeErrorMessage = (statusCode, error) => {
-  if (statusCode === 500) {
-    return 'Error interno del servidor';
-  }
-  if (typeof error === 'string' && error.trim()) {
-    return error;
-  }
-  if (error && typeof error.message === 'string' && error.message.trim()) {
-    return error.message;
-  }
-  return 'Solicitud no válida';
-};
 
 app.use(rateLimitRouter);
 
