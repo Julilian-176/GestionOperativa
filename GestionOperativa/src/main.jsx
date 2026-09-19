@@ -5,6 +5,8 @@ import './index.css';
 import './App.css';
 import { apiFetch } from './services/api';
 import { buildSubmissionPrintHtml, endOfDay, parseOptionalDate } from './utils/submissionHelpers';
+import LoginView from './components/LoginView.jsx';
+import { Button, Card } from './components/ui.jsx';
 
 const AUTH_STORAGE_KEY = 'gestion-operativa-auth';
 
@@ -29,89 +31,6 @@ const authApiFetch = async (path, options = {}) => {
     }
     throw err;
   }
-};
-
-const Button = ({ children, onClick, variant = 'primary', className = '', type = 'button', disabled = false }) => {
-  const baseStyle = 'px-4 py-2 rounded-lg font-medium transition-colors flex items-center justify-center gap-2';
-  const variants = {
-    primary: 'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300',
-    secondary: 'bg-slate-200 text-slate-800 hover:bg-slate-300 disabled:bg-slate-100',
-    success: 'bg-green-600 text-white hover:bg-green-700 disabled:bg-green-300',
-    danger: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-red-300',
-    outline: 'border-2 border-slate-300 text-slate-700 hover:border-slate-400'
-  };
-  return (
-    <button type={type} onClick={onClick} disabled={disabled} className={`${baseStyle} ${variants[variant]} ${className}`}>
-      {children}
-    </button>
-  );
-};
-
-const Card = ({ children, className = '' }) => (
-  <div className={`bg-white rounded-xl shadow-md border border-slate-100 overflow-hidden ${className}`}>
-    {children}
-  </div>
-);
-
-const LoginView = ({ onLogin, errorMessage }) => {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    setLoading(true);
-    try {
-      await onLogin(username, password);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="max-w-md w-full">
-        <Card className="p-8">
-          <div className="text-center mb-6">
-            <div className="bg-blue-600 w-16 h-16 rounded-3xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-200">
-              <Lucide.Lock size={32} className="text-white" />
-            </div>
-            <h1 className="text-3xl font-bold text-slate-800 mb-2">Ingreso Local</h1>
-            <p className="text-slate-500">Configure un administrador inicial antes de usar la aplicación.</p>
-          </div>
-          {errorMessage && <div className="mb-4 text-sm text-red-600">{errorMessage}</div>}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Usuario</label>
-              <input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full p-3 border border-slate-300 rounded-lg outline-none focus:border-blue-500"
-                placeholder="usuario"
-                autoComplete="username"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Contraseña</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full p-3 border border-slate-300 rounded-lg outline-none focus:border-blue-500"
-                placeholder="contraseña"
-                autoComplete="current-password"
-                required
-              />
-            </div>
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Ingresando...' : 'Ingresar'}
-            </Button>
-          </form>
-        </Card>
-      </div>
-    </div>
-  );
 };
 
 const DashboardView = ({ user, onLogout, onOpenOperator, onOpenAdmin }) => (
