@@ -937,6 +937,11 @@ const App = () => {
   };
 
   const handleLogout = () => {
+    const stored = getStoredAuth();
+    if (stored?.token) {
+      // Best-effort server-side revocation; local logout must proceed regardless of the outcome.
+      apiFetch('/auth/logout', { method: 'POST', token: stored.token }).catch(() => {});
+    }
     clearAuth();
     setCurrentUser(null);
     setTemplates([]);

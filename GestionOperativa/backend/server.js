@@ -207,6 +207,13 @@ app.get('/auth/me', authMiddleware, (req, res) => {
   res.json({ user: req.user });
 });
 
+app.post('/auth/logout', authMiddleware, (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader.slice(7).trim();
+  db.prepare('DELETE FROM sessions WHERE id = ?').run(token);
+  res.json({ message: 'Sesión cerrada correctamente' });
+});
+
 app.get('/api/users', authMiddleware, requireRole('admin'), (req, res) => {
   const users = db.prepare('SELECT id, username, name, role, created_at FROM users ORDER BY id').all();
   res.json(users);
