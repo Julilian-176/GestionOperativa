@@ -27,7 +27,9 @@ app.use(cors({
       callback(null, true);
       return;
     }
-    callback(new Error('Origen no permitido por CORS'));
+    const corsError = new Error('Origen no permitido por CORS');
+    corsError.status = 403;
+    callback(corsError);
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
