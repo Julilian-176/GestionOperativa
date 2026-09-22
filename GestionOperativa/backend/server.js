@@ -2,17 +2,24 @@ const express = require('express');
 const cors = require('cors');
 const Database = require('better-sqlite3');
 const crypto = require('crypto');
-const { rateLimitRouter } = require('./middleware/rateLimit');
+const { rateLimitRouter, checkLoginRateLimit, registerLoginFailure, clearLoginFailures } = require('./middleware/rateLimit');
 const { createAuthMiddleware, requireRole } = require('./middleware/auth');
 const { sendSafeError, getSafeErrorMessage } = require('./utils/errors');
 
 const app = express();
-const allowedOrigins = [
+const defaultAllowedOrigins = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:8080',
   'http://127.0.0.1:8080'
 ];
+
+const extraAllowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+
+const allowedOrigins = [...defaultAllowedOrigins, ...extraAllowedOrigins];
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -191,14 +198,21 @@ ensureDefaultAdmin();
 const authMiddleware = createAuthMiddleware({ getSession });
 
 app.post('/auth/login', (req, res) => {
+  const loginLimit = checkLoginRateLimit(req);
+  if (loginLimit.blocked) {
+    res.set('Retry-After', String(loginLimit.retryAfter));
+    return res.status(429).json({ error: 'Demasiadas solicitudes. Intente nuevamente más tarde.' });
+  }
   const { username, password } = req.body || {};
   if (!username || !password) {
     return res.status(400).json({ error: 'Usuario y contraseña requeridos' });
   }
   const user = getUserByUsername(username);
   if (!user || !verifyPassword(password, user.password_salt, user.password_hash)) {
+    registerLoginFailure(req);
     return res.status(401).json({ error: 'Credenciales inválidas' });
   }
+  clearLoginFailures(req);
   const token = createSession(user.id);
   res.json({ token, user: { id: user.id, username: user.username, name: user.name, role: user.role } });
 });
