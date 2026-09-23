@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS templates (
   data TEXT,
   created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS areas (
+  id TEXT PRIMARY KEY,
+  name TEXT UNIQUE,
+  created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS submissions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   template_id TEXT,
@@ -92,6 +97,11 @@ try {
   db.prepare('ALTER TABLE submissions ADD COLUMN signature TEXT').run();
 } catch (err) {
   // Column may already exist
+}
+try {
+  db.prepare('ALTER TABLE templates ADD COLUMN area_id TEXT').run();
+} catch (err) {
+  // Column may already exist; existing templates keep working without an area
 }
 
 const DEFAULT_TEMPLATE = {
@@ -291,35 +301,84 @@ app.post('/api/users', authMiddleware, requireRole('admin'), (req, res) => {
 });
 
 app.get('/api/templates', authMiddleware, (req, res) => {
-  const rows = db.prepare('SELECT * FROM templates ORDER BY name').all();
+  const rows = db.prepare(`
+    SELECT t.*, a.name AS area_name
+    FROM templates t
+    LEFT JOIN areas a ON a.id = t.area_id
+    ORDER BY t.name
+  `).all();
   if (rows.length === 0) {
     db.prepare('INSERT OR REPLACE INTO templates (id, name, data, created_at) VALUES (?, ?, ?, ?)')
       .run(DEFAULT_TEMPLATE.id, DEFAULT_TEMPLATE.name, JSON.stringify(DEFAULT_TEMPLATE.categories), new Date().toISOString());
-    return res.json([DEFAULT_TEMPLATE]);
+    return res.json([{ ...DEFAULT_TEMPLATE, areaId: null, areaName: null }]);
   }
   const templates = rows.map((row) => ({
     id: row.id,
     name: row.name,
     categories: JSON.parse(row.data),
-    created_at: row.created_at
+    created_at: row.created_at,
+    areaId: row.area_id || null,
+    areaName: row.area_name || null
   }));
   res.json(templates);
 });
 
 app.post('/api/templates', authMiddleware, requireRole('admin', 'supervisor'), (req, res) => {
-  const { id, name, categories } = req.body || {};
+  const { id, name, categories, areaId } = req.body || {};
   if (!name || !Array.isArray(categories)) {
     return res.status(400).json({ error: 'name y categories son obligatorios' });
   }
+  let finalAreaId = null;
+  if (areaId) {
+    const area = db.prepare('SELECT id FROM areas WHERE id = ?').get(areaId);
+    if (!area) {
+      return res.status(400).json({ error: 'Área no válida' });
+    }
+    finalAreaId = area.id;
+  }
   const templateId = id && id.trim() ? id.trim() : `template_${Date.now()}`;
-  db.prepare('INSERT OR REPLACE INTO templates (id, name, data, created_at) VALUES (?, ?, ?, ?)')
-    .run(templateId, name, JSON.stringify(categories), new Date().toISOString());
+  db.prepare('INSERT OR REPLACE INTO templates (id, name, data, created_at, area_id) VALUES (?, ?, ?, ?, ?)')
+    .run(templateId, name, JSON.stringify(categories), new Date().toISOString(), finalAreaId);
   res.status(201).json({ message: 'Plantilla guardada correctamente', id: templateId });
 });
 
 app.delete('/api/templates/:id', authMiddleware, requireRole('admin'), (req, res) => {
   db.prepare('DELETE FROM templates WHERE id = ?').run(req.params.id);
   res.json({ message: 'Plantilla eliminada' });
+});
+
+app.get('/api/areas', authMiddleware, (req, res) => {
+  const areas = db.prepare('SELECT id, name, created_at FROM areas ORDER BY name').all();
+  res.json(areas);
+});
+
+app.post('/api/areas', authMiddleware, requireRole('admin'), (req, res) => {
+  const { name } = req.body || {};
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'name es obligatorio' });
+  }
+  const slug = name.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_-]/g, '');
+  const areaId = slug ? `area_${slug}` : `area_${Date.now()}`;
+  try {
+    db.prepare('INSERT INTO areas (id, name, created_at) VALUES (?, ?, ?)').run(areaId, name.trim(), new Date().toISOString());
+  } catch (err) {
+    return res.status(409).json({ error: 'El área ya existe' });
+  }
+  res.status(201).json({ message: 'Área creada correctamente', id: areaId });
+});
+
+app.delete('/api/areas/:id', authMiddleware, requireRole('admin'), (req, res) => {
+  const area = db.prepare('SELECT id FROM areas WHERE id = ?').get(req.params.id);
+  if (!area) {
+    return res.status(404).json({ error: 'Área no encontrada' });
+  }
+  // Unlink templates first so no checklist is ever left pointing at a deleted area.
+  const deleteAreaTx = db.transaction((areaId) => {
+    db.prepare('UPDATE templates SET area_id = NULL WHERE area_id = ?').run(areaId);
+    db.prepare('DELETE FROM areas WHERE id = ?').run(areaId);
+  });
+  deleteAreaTx(req.params.id);
+  res.json({ message: 'Área eliminada correctamente' });
 });
 
 app.get('/api/submissions', authMiddleware, (req, res) => {

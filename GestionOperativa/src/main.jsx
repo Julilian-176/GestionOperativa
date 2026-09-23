@@ -35,9 +35,14 @@ const authApiFetch = async (path, options = {}) => {
   }
 };
 
-const AdminView = ({ user, templates, submissions, users, operators, assignments, onSaveTemplate, onDeleteTemplate, onCreateUser, onAssignChecklist, onUnassignChecklist, onBack, onOpenOperator }) => {
+const NO_AREA_KEY = '__sin_area__';
+
+const AdminView = ({ user, templates, areas, submissions, users, operators, assignments, onSaveTemplate, onDeleteTemplate, onCreateArea, onDeleteArea, onCreateUser, onAssignChecklist, onUnassignChecklist, onBack, onOpenOperator }) => {
   const [activeTab, setActiveTab] = useState('registros');
   const [editingTemplate, setEditingTemplate] = useState(null);
+  const [selectedAreaId, setSelectedAreaId] = useState(null);
+  const [newAreaName, setNewAreaName] = useState('');
+  const [createAreaLoading, setCreateAreaLoading] = useState(false);
   const [newUser, setNewUser] = useState({ username: '', name: '', password: '', role: 'operator' });
   const [createUserLoading, setCreateUserLoading] = useState(false);
   const [assignTemplateId, setAssignTemplateId] = useState('');
@@ -83,9 +88,39 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
     }, 250);
   };
 
-  const handleCreateNewTemplate = () => {
-    setEditingTemplate({ name: '', categories: [{ name: 'NUEVA CATEGORÍA', items: ['Nuevo ítem'] }] });
+  const handleCreateNewTemplate = (contextAreaId) => {
+    const resolvedAreaId = contextAreaId && contextAreaId !== NO_AREA_KEY ? contextAreaId : '';
+    setEditingTemplate({ name: '', areaId: resolvedAreaId, categories: [{ name: 'NUEVA CATEGORÍA', items: ['Nuevo ítem'] }] });
     setActiveTab('plantillas');
+  };
+
+  const handleCreateArea = async () => {
+    if (!newAreaName.trim()) {
+      alert('Ingresa un nombre de área.');
+      return;
+    }
+    setCreateAreaLoading(true);
+    try {
+      await onCreateArea({ name: newAreaName.trim() });
+      setNewAreaName('');
+    } catch (error) {
+      alert(error.message || 'No se pudo crear el área');
+    } finally {
+      setCreateAreaLoading(false);
+    }
+  };
+
+  const handleDeleteArea = async (area) => {
+    const checklistCount = templates.filter((template) => template.areaId === area.id).length;
+    const message = checklistCount > 0
+      ? `¿Eliminar el área "${area.name}"? Los ${checklistCount} checklist${checklistCount === 1 ? '' : 's'} de esta área pasarán a Sin área. No serán eliminados.`
+      : `¿Eliminar el área "${area.name}"?`;
+    if (!window.confirm(message)) return;
+    try {
+      await onDeleteArea(area.id);
+    } catch (error) {
+      alert(error.message || 'No se pudo eliminar el área');
+    }
   };
 
   const saveTemplate = async () => {
@@ -154,7 +189,7 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
 
         <div className="flex flex-wrap gap-2 mb-6">
           <button onClick={() => setActiveTab('registros')} className={`px-5 py-3 rounded-full border ${activeTab === 'registros' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'}`}>Registros</button>
-          <button onClick={() => setActiveTab('plantillas')} className={`px-5 py-3 rounded-full border ${activeTab === 'plantillas' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'}`}>Plantillas</button>
+          <button onClick={() => setActiveTab('plantillas')} className={`px-5 py-3 rounded-full border ${activeTab === 'plantillas' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'}`}>Áreas</button>
           <button onClick={() => setActiveTab('asignaciones')} className={`px-5 py-3 rounded-full border ${activeTab === 'asignaciones' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'}`}>Asignaciones</button>
           {user.role === 'admin' && <button onClick={() => setActiveTab('usuarios')} className={`px-5 py-3 rounded-full border ${activeTab === 'usuarios' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200'}`}>Usuarios</button>}
         </div>
@@ -265,29 +300,93 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
 
         {activeTab === 'plantillas' && (
           <Card className="p-6">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
-              <div>
-                <h2 className="text-xl font-bold text-slate-800">Plantillas</h2>
-                <p className="text-slate-500">Crea y edita los check lists que usarán los operadores.</p>
-              </div>
-              <Button onClick={handleCreateNewTemplate}>Crear nueva plantilla</Button>
-            </div>
-            <div className="grid md:grid-cols-2 gap-4">
-              {templates.map((template) => (
-                <div key={template.id} className="rounded-3xl border border-slate-200 p-5 hover:border-blue-300 transition-colors bg-white shadow-sm">
-                  <div className="flex justify-between items-start gap-4 mb-4">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-800">{template.name}</h3>
-                      <p className="text-slate-500 text-sm mt-1">{template.categories.length} categorías</p>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button variant="secondary" className="text-sm py-2" onClick={() => setEditingTemplate(JSON.parse(JSON.stringify(template)))}>Editar</Button>
-                      <Button variant="danger" className="text-sm py-2" onClick={() => onDeleteTemplate(template.id)}>Borrar</Button>
-                    </div>
+            {selectedAreaId === null ? (
+              <>
+                <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+                  <div>
+                    <h2 className="text-xl font-bold text-slate-800">Áreas</h2>
+                    <p className="text-slate-500">Organiza los checklists en áreas creadas libremente por el administrador.</p>
                   </div>
                 </div>
-              ))}
-            </div>
+                <div className="rounded-3xl border border-slate-200 p-4 bg-slate-50 mb-6">
+                  <h3 className="font-semibold text-slate-800 mb-3">Crear nueva área</h3>
+                  <div className="flex flex-col md:flex-row gap-3">
+                    <input
+                      className="flex-1 p-3 border border-slate-300 rounded-lg"
+                      value={newAreaName}
+                      onChange={(e) => setNewAreaName(e.target.value)}
+                      placeholder="Ej. Rescate"
+                    />
+                    <Button variant="success" onClick={handleCreateArea} disabled={createAreaLoading}>
+                      {createAreaLoading ? 'Creando...' : 'Crear área'}
+                    </Button>
+                  </div>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {areas.map((area) => {
+                    const count = templates.filter((template) => template.areaId === area.id).length;
+                    return (
+                      <div key={area.id} className="rounded-3xl border border-slate-200 p-5 hover:border-blue-300 transition-colors bg-white shadow-sm">
+                        <div className="flex justify-between items-start gap-4">
+                          <div>
+                            <h3 className="text-lg font-bold text-slate-800">{area.name}</h3>
+                            <p className="text-slate-500 text-sm mt-1">{count} checklist{count === 1 ? '' : 's'}</p>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button variant="secondary" className="text-sm py-2" onClick={() => setSelectedAreaId(area.id)}>Ingresar</Button>
+                            <Button variant="danger" className="text-sm py-2" onClick={() => handleDeleteArea(area)}>Eliminar</Button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {templates.some((template) => !template.areaId) && (
+                    <div className="rounded-3xl border border-slate-200 p-5 hover:border-blue-300 transition-colors bg-white shadow-sm">
+                      <div className="flex justify-between items-start gap-4">
+                        <div>
+                          <h3 className="text-lg font-bold text-slate-800">Sin área</h3>
+                          <p className="text-slate-500 text-sm mt-1">{templates.filter((template) => !template.areaId).length} checklist(s)</p>
+                        </div>
+                        <Button variant="secondary" className="text-sm py-2" onClick={() => setSelectedAreaId(NO_AREA_KEY)}>Ingresar</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
+                  <div>
+                    <button onClick={() => { setSelectedAreaId(null); setEditingTemplate(null); }} className="mb-2 flex items-center text-slate-500 hover:text-slate-800 text-sm font-medium">
+                      <Lucide.ArrowLeft size={16} className="mr-1" /> Volver a Áreas
+                    </button>
+                    <h2 className="text-xl font-bold text-slate-800">
+                      {selectedAreaId === NO_AREA_KEY ? 'Sin área' : (areas.find((area) => area.id === selectedAreaId)?.name || 'Área')}
+                    </h2>
+                    <p className="text-slate-500">Checklists de esta área.</p>
+                  </div>
+                  <Button onClick={() => handleCreateNewTemplate(selectedAreaId)}>+ Crear checklist</Button>
+                </div>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {templates
+                    .filter((template) => (selectedAreaId === NO_AREA_KEY ? !template.areaId : template.areaId === selectedAreaId))
+                    .map((template) => (
+                      <div key={template.id} className="rounded-3xl border border-slate-200 p-5 hover:border-blue-300 transition-colors bg-white shadow-sm">
+                        <div className="flex justify-between items-start gap-4 mb-4">
+                          <div>
+                            <h3 className="text-lg font-bold text-slate-800">{template.name}</h3>
+                            <p className="text-slate-500 text-sm mt-1">{template.categories.length} categorías</p>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button variant="secondary" className="text-sm py-2" onClick={() => setEditingTemplate(JSON.parse(JSON.stringify(template)))}>Editar</Button>
+                            <Button variant="danger" className="text-sm py-2" onClick={() => onDeleteTemplate(template.id)}>Borrar</Button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </>
+            )}
 
             {editingTemplate && (
               <div className="mt-8 p-6 rounded-3xl border border-blue-200 bg-slate-50 shadow-sm">
@@ -310,6 +409,21 @@ const AdminView = ({ user, templates, submissions, users, operators, assignments
                       placeholder="Móvil 21"
                     />
                   </div>
+                  {editingTemplate.id && (
+                    <div>
+                      <label className="block text-sm font-semibold text-slate-700 mb-2">Área</label>
+                      <select
+                        className="w-full p-3 border border-slate-300 rounded-lg"
+                        value={editingTemplate.areaId || ''}
+                        onChange={(e) => setEditingTemplate({ ...editingTemplate, areaId: e.target.value })}
+                      >
+                        <option value="">Sin área</option>
+                        {areas.map((area) => (
+                          <option key={area.id} value={area.id}>{area.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   {editingTemplate.categories.map((category, catIndex) => (
                     <div key={catIndex} className="rounded-3xl border border-slate-200 p-4 bg-white">
                       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
@@ -863,6 +977,7 @@ const App = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [templates, setTemplates] = useState([]);
+  const [areas, setAreas] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [users, setUsers] = useState([]);
   const [operators, setOperators] = useState([]);
@@ -874,13 +989,15 @@ const App = () => {
       const sharedPromises = [
         authApiFetch('/api/templates'),
         authApiFetch('/api/submissions'),
-        authApiFetch('/api/assignments')
+        authApiFetch('/api/assignments'),
+        authApiFetch('/api/areas')
       ];
 
-      const [templatesData, submissionsData, assignmentsData] = await Promise.all(sharedPromises);
+      const [templatesData, submissionsData, assignmentsData, areasData] = await Promise.all(sharedPromises);
       setTemplates(templatesData);
       setSubmissions(submissionsData);
       setAssignments(assignmentsData);
+      setAreas(areasData || []);
 
       if (userRole === 'admin') {
         const [usersData, operatorsData] = await Promise.all([
@@ -966,6 +1083,20 @@ const App = () => {
     await loadData(currentUser?.role);
   };
 
+  const handleCreateArea = async (areaData) => {
+    setError(null);
+    await authApiFetch('/api/areas', {
+      method: 'POST',
+      body: JSON.stringify(areaData)
+    });
+    await loadData(currentUser?.role);
+  };
+
+  const handleDeleteArea = async (areaId) => {
+    await authApiFetch(`/api/areas/${areaId}`, { method: 'DELETE' });
+    await loadData(currentUser?.role);
+  };
+
   const handleSubmitChecklist = async (submissionData) => {
     setError(null);
     try {
@@ -1042,12 +1173,15 @@ const App = () => {
       <AdminView
         user={currentUser}
         templates={templates}
+        areas={areas}
         submissions={submissions}
         users={users}
         operators={operators}
         assignments={assignments}
         onSaveTemplate={handleSaveTemplate}
         onDeleteTemplate={handleDeleteTemplate}
+        onCreateArea={handleCreateArea}
+        onDeleteArea={handleDeleteArea}
         onCreateUser={handleCreateUser}
         onAssignChecklist={handleAssignChecklist}
         onUnassignChecklist={handleUnassignChecklist}
